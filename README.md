@@ -32,8 +32,8 @@ See [docs/syntax.md](docs/syntax.md) for the full list of supported and unsuppor
 ### From source
 
 ```bash
-git clone https://github.com/<your-user>/ghost-solve.git
-cp ghost-solve/main.js ghost-solve/manifest.json "<your vault>/.obsidian/plugins/ghost-solve/"
+git clone https://github.com/<your-user>/inline-math.git
+cp inline-math/main.js inline-math/manifest.json "<your vault>/.obsidian/plugins/ghost-solve/"
 ```
 
 Then enable the plugin as above.
