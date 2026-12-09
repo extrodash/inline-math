@@ -1,6 +1,6 @@
 {
   "id": "ghost-solve",
-  "name": "Ghost Solve",
+  "name": "Inline Math",
   "version": "0.1.0",
   "minAppVersion": "1.4.0",
   "description": "Ghost-text answers after '=' for simple math. Press Tab to accept.",

@@ -1,4 +1,4 @@
-# Ghost Solve
+# Inline Math
 
 An Obsidian plugin that shows a faded answer after the `=` in a simple math expression. Press **Tab** to insert it.
 
@@ -27,7 +27,7 @@ See [docs/syntax.md](docs/syntax.md) for the full list of supported and unsuppor
 1. Download `main.js` and `manifest.json` from the latest release, or copy them from this repo.
 2. Create the folder `<your vault>/.obsidian/plugins/ghost-solve/`.
 3. Put both files in that folder.
-4. In Obsidian, open **Settings → Community plugins**, turn off Restricted mode if needed, then enable **Ghost Solve**.
+4. In Obsidian, open **Settings → Community plugins**, turn off Restricted mode if needed, then enable **Inline Math**.
 
 ### From source
 

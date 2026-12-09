@@ -33,3 +33,7 @@ Tip: a symlink lets you edit this repo and reload without copying. Do not put th
 2. Add a `CHANGELOG.md` entry.
 3. Tag the commit (`git tag 0.1.1`) and create a GitHub release.
 4. Attach `main.js` and `manifest.json` as release assets.
+
+## Naming
+
+The display name is **Inline Math**. The plugin ID and folder name stay `ghost-solve`, so existing vault installs keep working. Changing the ID later means a new install folder and re-enabling the plugin.
