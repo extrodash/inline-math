@@ -25,7 +25,7 @@ See [docs/syntax.md](docs/syntax.md) for the full list of supported and unsuppor
 ### Manual
 
 1. Download `main.js` and `manifest.json` from the latest release, or copy them from this repo.
-2. Create the folder `<your vault>/.obsidian/plugins/ghost-solve/`.
+2. Create the folder `<your vault>/.obsidian/plugins/inline-math/`.
 3. Put both files in that folder.
 4. In Obsidian, open **Settings → Community plugins**, turn off Restricted mode if needed, then enable **Inline Math**.
 
@@ -33,7 +33,7 @@ See [docs/syntax.md](docs/syntax.md) for the full list of supported and unsuppor
 
 ```bash
 git clone https://github.com/<your-user>/inline-math.git
-cp inline-math/main.js inline-math/manifest.json "<your vault>/.obsidian/plugins/ghost-solve/"
+cp inline-math/main.js inline-math/manifest.json "<your vault>/.obsidian/plugins/inline-math/"
 ```
 
 Then enable the plugin as above.

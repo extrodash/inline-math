@@ -1,5 +1,5 @@
 {
-  "name": "ghost-solve",
+  "name": "inline-math",
   "version": "0.1.0",
   "description": "Obsidian plugin: ghost-text answers after '=' for simple math.",
   "main": "main.js",

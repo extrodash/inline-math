@@ -3,7 +3,7 @@
 ## Layout
 
 ```
-ghost-solve/
+inline-math/
 ├── main.js          # Plugin code (CommonJS, no build step)
 ├── manifest.json    # Obsidian plugin manifest
 ├── versions.json    # Maps plugin versions to minimum Obsidian versions
@@ -21,7 +21,7 @@ ghost-solve/
 
 ## Testing on your vault
 
-1. Symlink or copy the folder into `<vault>/.obsidian/plugins/ghost-solve/`.
+1. Symlink or copy the folder into `<vault>/.obsidian/plugins/inline-math/`.
 2. Reload Obsidian, or disable and re-enable the plugin.
 3. Test with `2+2=`, `12*(3+4)=`, `2^3^2=`, and `50%=`.
 
@@ -36,4 +36,4 @@ Tip: a symlink lets you edit this repo and reload without copying. Do not put th
 
 ## Naming
 
-The display name is **Inline Math**. The plugin ID and folder name stay `ghost-solve`, so existing vault installs keep working. Changing the ID later means a new install folder and re-enabling the plugin.
+The display name and plugin ID are both **Inline Math** / `inline-math`. The ID must match the install folder name, so keep them in sync.
