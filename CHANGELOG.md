@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+* Plugin ID and name changed to `math-inline` / Math Inline to avoid a clash with an existing community plugin. No behavior changes.
+
 ## 0.2.0
 
 * Number words in expressions: `five plus five=` shows `ten`. Mixed input (`5 plus 5=`) shows digits.

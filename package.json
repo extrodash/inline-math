@@ -1,6 +1,6 @@
 {
   "name": "math-inline",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Obsidian plugin: ghost-text answers after '=' or 'equals', with number words, and table summaries.",
   "main": "main.js",
   "license": "MIT",
