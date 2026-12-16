@@ -65,6 +65,57 @@ const FUNCS1 = { sqrt: Math.sqrt, abs: Math.abs, round: Math.round, floor: Math.
 const FUNCSN = { min: 1, max: 1, avg: 1, average: 1, mean: 1, sum: 1 };
 const OPS = { "+": "+", "-": "-", "−": "-", "*": "*", "×": "*", "·": "*", "/": "/", "÷": "/", "^": "^", "%": "%", "(": "(", ")": ")", ",": ",", "!": "!" };
 
+// Number words: "five" is 5, "twenty-five" is 25, "two hundred" is 200. Keys are lowercase.
+const NUM_WORD = new Map(Object.entries({
+  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+  ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+  twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+}));
+const NUM_SCALE_W = new Map(Object.entries({ hundred: 100, thousand: 1e3, million: 1e6, billion: 1e9 }));
+const isNumberWord = (w) => NUM_WORD.has(w) || NUM_SCALE_W.has(w);
+
+// Reads a run of number words starting at src[start], e.g. "one hundred twenty-three" (3 words).
+function scanNumberWords(src, start) {
+  const words = [];
+  let p = start;
+  for (;;) {
+    const m = src.slice(p).match(/^[A-Za-z]+/);
+    if (!m || !isNumberWord(m[0].toLowerCase())) break;
+    words.push(m[0].toLowerCase());
+    p += m[0].length;
+    const sep = src.slice(p).match(/^(?:\s+|-)(?=[A-Za-z])/);
+    if (!sep) break;
+    const next = src.slice(p + sep[0].length).match(/^[A-Za-z]+/);
+    if (!next || !isNumberWord(next[0].toLowerCase())) break;
+    p += sep[0].length;
+  }
+  return { words, len: p - start };
+}
+
+// Value of a number-word run, or null when the order is not valid English ("five six", "twenty hundred").
+// prev tracks the last part: start, unit (1-9), teen (0 or 10-19), tens (20-90), hundred, scale.
+function wordsToNumber(words) {
+  if (words.length > 1 && words.includes("zero")) return null;
+  let total = 0, group = 0, prev = "start", lastScale = Infinity;
+  for (const w of words) {
+    if (w === "hundred") {
+      if (prev !== "unit") return null;
+      group *= 100; prev = "hundred";
+    } else if (NUM_SCALE_W.has(w)) {
+      const sc = NUM_SCALE_W.get(w);
+      if (!["unit", "teen", "tens", "hundred"].includes(prev) || sc >= lastScale) return null;
+      total += group * sc; group = 0; lastScale = sc; prev = "scale";
+    } else {
+      const v = NUM_WORD.get(w);
+      const kind = v >= 20 ? "tens" : v >= 1 && v <= 9 ? "unit" : "teen";
+      const ok = prev === "start" || prev === "scale" || prev === "hundred" || (prev === "tens" && kind === "unit");
+      if (!ok) return null;
+      group += v; prev = kind;
+    }
+  }
+  return total + group;
+}
+
 // =====================================================================
 // Tokenizer
 // =====================================================================
@@ -85,6 +136,14 @@ function tokenize(src) {
       const raw = m[0];
       toks.push({ t: "num", v: parseFloat(raw.replace(/,/g, "")), grouped: raw.includes(","), decimals: raw.includes("."), sp });
       i += raw.length; continue;
+    }
+    // A run of number words becomes one number token. If the run is not valid, only its first word counts.
+    if ((m = rest.match(/^[A-Za-z]+/)) && NUM_WORD.has(m[0].toLowerCase())) {
+      const ph = scanNumberWords(src, i);
+      let v = wordsToNumber(ph.words), len = ph.len;
+      if (v === null) { v = NUM_WORD.get(ph.words[0]); len = ph.words[0].length; }
+      toks.push({ t: "num", v, grouped: false, decimals: false, words: true, sp });
+      i += len; continue;
     }
     if ((m = rest.match(/^(?:°[CFcf]|[A-Za-zµπ]+)/))) {
       toks.push({ t: "word", w: m[0], lw: m[0].toLowerCase(), sp, glued: i > 0 && /[\d.]/.test(src[i - 1]) });
@@ -446,6 +505,32 @@ function isoDate(d) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+// Whole-number output in words, for results of expressions written in words.
+const ONES_W = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+  "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const TENS_W = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+function below1000Words(n) {
+  const parts = [];
+  if (n >= 100) parts.push(ONES_W[Math.floor(n / 100)] + " hundred");
+  const r = n % 100;
+  if (r) parts.push(r < 20 ? ONES_W[r] : TENS_W[Math.floor(r / 10)] + (r % 10 ? "-" + ONES_W[r % 10] : ""));
+  return parts.join(" ");
+}
+function numberToWords(n) { // integers below one trillion
+  if (n === 0) return "zero";
+  let x = Math.abs(n);
+  const parts = [];
+  for (const [size, name] of [[1e9, "billion"], [1e6, "million"], [1e3, "thousand"]]) {
+    if (x >= size) { parts.push(below1000Words(Math.floor(x / size)) + " " + name); x %= size; }
+  }
+  if (x) parts.push(below1000Words(x));
+  return (n < 0 ? "negative " : "") + parts.join(" ");
+}
+function spell(s, o) {
+  if (!o.words || s == null || !/^-?\d{1,12}$/.test(s)) return s; // decimals and huge values stay in digits
+  return numberToWords(Number(s));
+}
+
 function formatValue(val, o = {}) {
   const decimals = o.maxDecimals ?? 6;
   const grouped = !!o.grouped;
@@ -458,11 +543,11 @@ function formatValue(val, o = {}) {
   }
   if (val.unit) {
     const d = fromBase(val.v, val.unit);
-    const s = fmtNumber(d, { decimals, grouped });
+    const s = spell(fmtNumber(d, { decimals, grouped }), o);
     const sym = val.unit.one && Math.abs(d) === 1 ? val.unit.one : val.unit.sym;
     return s + " " + sym;
   }
-  return fmtNumber(val.v, { decimals, grouped });
+  return spell(fmtNumber(val.v, { decimals, grouped }), o);
 }
 
 // =====================================================================
@@ -479,11 +564,17 @@ function evaluateBefore(text, o = {}) {
     if (t0.t === "op" && !["(", "-", "+"].includes(t0.o)) continue;
     if (t0.t === "op" && t0.o !== "(") { const n = all[k + 1]; if (!n || n.sp) continue; } // "Budget - 5+5"
     if (k > 0 && !t0.sp && all[k - 1].t === "word") continue; // "Q4" ≠ "4"
+    // "$5 + €2": a suffix must not pick up a currency that conflicts with one earlier on the line.
+    const before = all.slice(0, k).filter((t) => t.t === "cur").map((t) => t.c);
+    const inSlice = all.slice(k).filter((t) => t.t === "cur").map((t) => t.c);
+    if (before.length && inSlice.some((c) => !before.includes(c))) continue;
     let res;
     try { res = parse(all.slice(k), o); } catch (e) { continue; }
     if (!res.ops) return null; // longest parse is a bare value
     const slice = all.slice(k);
-    const s = formatValue(res.v, { ...o, grouped: slice.some((t) => t.grouped), hadDecimals: slice.some((t) => t.decimals) });
+    // Words in, words out: spelled only when every number in the expression was written as a word.
+    const words = slice.some((t) => t.t === "num") && slice.every((t) => t.t !== "num" || t.words);
+    const s = formatValue(res.v, { ...o, words, grouped: slice.some((t) => t.grouped), hadDecimals: slice.some((t) => t.decimals) });
     return s == null || s.includes("NaN") ? null : s;
   }
   return null;
@@ -577,13 +668,21 @@ function findTable(getLine, lineCount, line) {
   const header = splitRow(getLine(h));
   const body = [];
   for (let l = h + 2; l <= bot; l++) body.push(l);
-  let summaryLine = -1, summaryOp = null;
-  if (body.length) {
+  // Summary rows are the contiguous labeled rows at the bottom of the table. Several may exist, one per operation.
+  const summaries = [];
+  while (body.length) {
     const last = body[body.length - 1];
     const m = splitRow(getLine(last))[0].match(LABEL_RE);
-    if (m) { summaryLine = last; summaryOp = m[1]; body.pop(); }
+    if (!m) break;
+    summaries.unshift({ line: last, op: m[1] });
+    body.pop();
   }
-  return { headerLine: h, header, width: header.length, body, summaryLine, summaryOp };
+  const first = summaries[0] || null;
+  // summaryLine/summaryOp describe the first summary row; `summaries` lists all of them.
+  return {
+    headerLine: h, header, width: header.length, body, bottom: bot, summaries,
+    summaryLine: first ? first.line : -1, summaryOp: first ? first.op : null,
+  };
 }
 
 function columnCells(getLine, table, c) {
@@ -604,7 +703,8 @@ function columnResult(getLine, table, c, op, o) {
 }
 
 function buildSummaryRow(getLine, table, op, o) {
-  const existing = table.summaryLine >= 0 ? splitRow(getLine(table.summaryLine)) : null;
+  const own = table.summaries.find((s) => s.op === op);
+  const existing = own ? splitRow(getLine(own.line)) : null;
   const out = [];
   for (let c = 0; c < table.width; c++) {
     const result = columnResult(getLine, table, c, op, o);
@@ -657,6 +757,7 @@ if (!obs) {
     dateFormat: "YYYY-MM-DD",
     autoUpdateSummaries: true,
   };
+
   const selfEdit = Annotation.define();
 
   function inCode(state, pos) {
@@ -673,7 +774,8 @@ if (!obs) {
     const before = line.text.slice(0, sel.head - line.from);
     const after = line.text.slice(sel.head - line.from);
     if (!/^\s*(\|.*)?$/.test(after)) return null;
-    const m = before.match(/^(.*)=(\s*)$/);
+    // Trigger: a trailing "=" or the word "equals".
+    const m = before.match(/^(.*?)(?:=|\bequals)(\s*)$/i);
     if (!m || /[=<>!]$/.test(m[1])) return null;
     if (inCode(state, sel.head)) return null;
     const s = plugin.settings;
@@ -683,6 +785,29 @@ if (!obs) {
     });
     if (res == null) return null;
     return { text: (m[2].length ? "" : " ") + res, pos: sel.head };
+  }
+
+  // Summary rows for tables touched by the given positions. Pure: returns changes, never dispatches.
+  // A table the cursor is still inside is not touched; its positions are returned in `keep`.
+  // With force, tables are updated even if the cursor is still inside them (used when focus leaves).
+  function summaryChanges(doc, positions, cursorPos, o, force = false) {
+    const getLine = (n) => doc.line(n + 1).text;
+    const cursorTable = findTable(getLine, doc.lines, doc.lineAt(cursorPos).number - 1);
+    const seen = new Set(), changes = [], keep = [], ops = [];
+    for (const p of positions) {
+      if (p > doc.length) continue;
+      const t = findTable(getLine, doc.lines, doc.lineAt(p).number - 1);
+      if (!t || !t.summaries.length) continue;
+      if (!force && cursorTable && cursorTable.headerLine === t.headerLine) { keep.push(p); continue; }
+      if (seen.has(t.headerLine)) continue;
+      seen.add(t.headerLine);
+      for (const s of t.summaries) {
+        const row = buildSummaryRow(getLine, t, s.op, o);
+        const ln = doc.line(s.line + 1);
+        if (row !== ln.text) { changes.push({ from: ln.from, to: ln.to, insert: row }); ops.push(s.op); }
+      }
+    }
+    return { changes, keep, ops };
   }
 
   function accept(view, hit) {
@@ -724,7 +849,7 @@ if (!obs) {
     }
     getSuggestions(q) {
       const items = SUMMARY_OPS.map((op) => ({ op, label: op }));
-      if (this.table.summaryLine >= 0) items.push({ op: null, label: "Remove summary" });
+      if (this.table.summaries.length) items.push({ op: null, label: "Remove all summaries" });
       const lq = q.toLowerCase();
       return items.filter((x) => x.label.toLowerCase().includes(lq));
     }
@@ -733,7 +858,7 @@ if (!obs) {
       const content = el.createDiv("suggestion-content");
       content.createDiv({ cls: "suggestion-title", text: item.label });
       if (item.op) content.createDiv({ cls: "suggestion-note", text: previewSummary(this.getLine, this.table, item.op, this.plugin.fmtOpts()) });
-      if (item.op && item.op === this.table.summaryOp) {
+      if (item.op && this.table.summaries.some((s) => s.op === item.op)) {
         const aux = el.createDiv("suggestion-aux");
         setIcon(aux.createSpan({ cls: "suggestion-flair", attr: { "aria-label": "Current" } }), "check");
       }
@@ -741,16 +866,17 @@ if (!obs) {
     onChooseSuggestion(item) {
       const t = this.table, ed = this.editor;
       const lineEnd = (l) => ({ line: l, ch: ed.getLine(l).length });
+      const removeRow = (line) => ed.replaceRange("", lineEnd(line - 1), lineEnd(line));
       if (!item.op) {
-        ed.replaceRange("", lineEnd(t.summaryLine - 1), lineEnd(t.summaryLine));
+        // Bottom-up so earlier line numbers stay valid.
+        for (const s of [...t.summaries].reverse()) removeRow(s.line);
         return;
       }
+      // Selecting an active summary turns it off; selecting an inactive one adds it below the table.
+      const own = t.summaries.find((s) => s.op === item.op);
+      if (own) { removeRow(own.line); return; }
       const row = buildSummaryRow(this.getLine, t, item.op, this.plugin.fmtOpts());
-      if (t.summaryLine >= 0) ed.replaceRange(row, { line: t.summaryLine, ch: 0 }, lineEnd(t.summaryLine));
-      else {
-        const last = t.body.length ? t.body[t.body.length - 1] : t.headerLine + 1;
-        ed.replaceRange("\n" + row, lineEnd(last));
-      }
+      ed.replaceRange("\n" + row, lineEnd(t.bottom));
     }
   }
 
@@ -812,10 +938,13 @@ if (!obs) {
     async onload() {
       this.settings = Object.assign({}, DEFAULTS, await this.loadData());
       this.applyStyle();
+      this.statusEl = this.addStatusBarItem();
+      this.statusEl.hide();
+      this.live = new Set(); // live editor plugin instances, so a note switch can flush them
       const plugin = this;
 
       this.ghost = ViewPlugin.fromClass(class {
-        constructor(view) { this.view = view; this.pending = []; this.timer = null; this.compute(view.state); }
+        constructor(view) { this.view = view; this.pending = []; this.timer = null; this.compute(view.state); plugin.live.add(this); }
         compute(state) {
           this.hit = solve(state, plugin);
           this.decorations = this.hit
@@ -824,38 +953,43 @@ if (!obs) {
         }
         update(u) {
           if (u.docChanged || u.selectionSet || u.focusChanged) this.compute(u.state);
-          if (!u.docChanged || !plugin.settings.autoUpdateSummaries) return;
-          if (u.transactions.some((t) => t.annotation(selfEdit))) return;
-          this.pending = this.pending.map((p) => u.changes.mapPos(p));
-          u.changes.iterChangedRanges((fa, ta, fb, tb) => this.pending.push(fb, tb));
-          clearTimeout(this.timer);
-          this.timer = setTimeout(() => this.flush(), 300);
-        }
-        flush() {
-          const view = this.view;
-          const positions = this.pending; this.pending = [];
-          if (!view.dom.isConnected) return;
-          const doc = view.state.doc;
-          const getLine = (n) => doc.line(n + 1).text;
-          const curLine = doc.lineAt(view.state.selection.main.head).number - 1;
-          const seen = new Set(), changes = [];
-          for (const p of positions) {
-            if (p > doc.length) continue;
-            const t = findTable(getLine, doc.lines, doc.lineAt(p).number - 1);
-            if (!t || t.summaryLine < 0 || seen.has(t.headerLine)) continue;
-            seen.add(t.headerLine);
-            if (curLine === t.summaryLine) continue; // you're editing it
-            const row = buildSummaryRow(getLine, t, t.summaryOp, plugin.fmtOpts());
-            const ln = doc.line(t.summaryLine + 1);
-            if (row !== ln.text) changes.push({ from: ln.from, to: ln.to, insert: row });
+          if (u.docChanged) {
+            this.pending = this.pending.map((p) => u.changes.mapPos(p));
+            const fromUser = !u.transactions.some((t) => t.annotation(selfEdit));
+            if (fromUser && plugin.settings.autoUpdateSummaries) {
+              u.changes.iterChangedRanges((fa, ta, fb, tb) => this.pending.push(fb, tb));
+            }
           }
-          if (changes.length) view.dispatch({ changes, annotations: [selfEdit.of(true), Transaction.addToHistory.of(false)] });
+          if (this.pending.length && (u.docChanged || u.selectionSet || u.focusChanged)) this.schedule();
+          // Focus left the editor (e.g. switching notes): write pending summaries now, even if the cursor is in a table.
+          if (u.focusChanged && !u.view.hasFocus && this.pending.length) this.forceSoon();
         }
-        destroy() { clearTimeout(this.timer); }
+        // Runs after the current update finishes, so it never writes inside the update that caused it.
+        schedule() {
+          clearTimeout(this.timer);
+          plugin.setStatus("Summary pending…");
+          this.timer = setTimeout(() => this.flush(), 0);
+        }
+        forceSoon() { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(true), 0); }
+        flush(force = false) {
+          const view = this.view;
+          if (!view.dom.isConnected || !this.pending.length) return;
+          const { changes, keep, ops } = summaryChanges(view.state.doc, this.pending, view.state.selection.main.head, plugin.fmtOpts(), force);
+          this.pending = keep;
+          if (changes.length) view.dispatch({ changes, annotations: [selfEdit.of(true), Transaction.addToHistory.of(false)] });
+          if (keep.length) plugin.setStatus("Summary pending…");
+          else if (changes.length) plugin.setStatus(`Summary updated: ${[...new Set(ops)].join(", ")}`, 2000);
+          else plugin.setStatus("");
+        }
+        destroy() { plugin.live.delete(this); clearTimeout(this.timer); }
       }, { decorations: (v) => v.decorations });
 
       this.keyExt = [];
       this.registerEditorExtension([this.ghost, this.keyExt]);
+      // Switching notes: flush any table edits still waiting in an editor.
+      this.registerEvent(this.app.workspace.on("active-leaf-change", () => {
+        for (const g of this.live) if (g.pending.length) g.forceSoon();
+      }));
       this.rebuildKeymap();
 
       this.addCommand({
@@ -894,6 +1028,17 @@ if (!obs) {
     onunload() {
       document.body.style.removeProperty("--inline-math-ghost-color");
       document.body.style.removeProperty("--inline-math-ghost-font-style");
+    }
+
+    // Status bar text for table summaries. Empty text hides the item; ms clears it after a delay.
+    setStatus(text, ms = 0) {
+      const el = this.statusEl;
+      if (!el) return;
+      clearTimeout(this.statusTimer);
+      if (!text) { el.setText(""); el.hide(); return; }
+      el.setText(text);
+      el.show();
+      if (ms) this.statusTimer = setTimeout(() => this.setStatus(""), ms);
     }
 
     fmtOpts() { return { maxDecimals: this.settings.maxDecimals }; }
