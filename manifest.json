@@ -1,9 +1,9 @@
 {
   "id": "inline-math",
   "name": "Inline Math",
-  "version": "0.1.0",
-  "minAppVersion": "1.4.0",
-  "description": "Ghost-text answers after '=' for simple math. Press Tab to accept.",
+  "version": "0.2.0",
+  "minAppVersion": "1.5.0",
+  "description": "Type math the way you think, end with '=', and accept the ghost answer. Summarize Markdown tables.",
   "author": "Jeremiah",
   "isDesktopOnly": false
 }

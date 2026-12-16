@@ -1,0 +1,9 @@
+{
+  "ghostColor": "custom",
+  "ghostCustomColor": "#888888",
+  "ghostItalic": true,
+  "acceptKey": "Tab",
+  "maxDecimals": 6,
+  "dateFormat": "YYYY-MM-DD",
+  "autoUpdateSummaries": true
+}
