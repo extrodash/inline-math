@@ -824,7 +824,7 @@ if (!obs) {
     eq(o) { return o.hit.text === this.hit.text && o.hit.pos === this.hit.pos; }
     toDOM(view) {
       const el = document.createElement("span");
-      el.className = "inline-math-ghost";
+      el.className = "math-inline-ghost";
       el.textContent = this.hit.text;
       el.setAttribute("aria-hidden", "true");
       if (Platform.isMobile) el.addEventListener("pointerdown", (e) => { e.preventDefault(); accept(view, this.hit); });
@@ -891,7 +891,7 @@ if (!obs) {
       new Setting(containerEl).setName("Ghost text").setHeading();
       new Setting(containerEl)
         .setName("Color")
-        .setDesc("Follows your theme. Themes can also set --inline-math-ghost-color.")
+        .setDesc("Follows your theme. Themes can also set --math-inline-ghost-color.")
         .addDropdown((d) => d
           .addOptions({ faint: "Faint", muted: "Muted", accent: "Accent", custom: "Custom" })
           .setValue(s.ghostColor)
@@ -903,9 +903,9 @@ if (!obs) {
       new Setting(containerEl).setName("Italic")
         .addToggle((t) => t.setValue(s.ghostItalic).onChange(async (v) => { s.ghostItalic = v; await save(); }));
       const preview = new Setting(containerEl).setName("Preview").setDesc("How a result looks in your editor.");
-      const p = preview.controlEl.createSpan({ cls: "inline-math-preview" });
+      const p = preview.controlEl.createSpan({ cls: "math-inline-preview" });
       p.createSpan({ text: "$7,959 / 9 =" });
-      p.createSpan({ cls: "inline-math-ghost", text: " $884.33" });
+      p.createSpan({ cls: "math-inline-ghost", text: " $884.33" });
 
       new Setting(containerEl).setName("Behavior").setHeading();
       new Setting(containerEl)
@@ -1026,8 +1026,8 @@ if (!obs) {
     }
 
     onunload() {
-      document.body.style.removeProperty("--inline-math-ghost-color");
-      document.body.style.removeProperty("--inline-math-ghost-font-style");
+      document.body.style.removeProperty("--math-inline-ghost-color");
+      document.body.style.removeProperty("--math-inline-ghost-font-style");
     }
 
     // Status bar text for table summaries. Empty text hides the item; ms clears it after a delay.
@@ -1051,9 +1051,9 @@ if (!obs) {
       const s = this.settings;
       const b = document.body.style;
       const color = { muted: "var(--text-muted)", accent: "var(--text-accent)", custom: s.ghostCustomColor }[s.ghostColor];
-      if (color) b.setProperty("--inline-math-ghost-color", color);
-      else b.removeProperty("--inline-math-ghost-color"); // faint = theme default, overridable
-      b.setProperty("--inline-math-ghost-font-style", s.ghostItalic ? "italic" : "normal");
+      if (color) b.setProperty("--math-inline-ghost-color", color);
+      else b.removeProperty("--math-inline-ghost-color"); // faint = theme default, overridable
+      b.setProperty("--math-inline-ghost-font-style", s.ghostItalic ? "italic" : "normal");
     }
 
     rebuildKeymap() {

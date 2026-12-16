@@ -3,7 +3,7 @@
 ## Layout
 
 ```
-inline-math/
+math-inline/
 ├── main.js          # Plugin code (CommonJS, no build step)
 ├── manifest.json    # Obsidian plugin manifest
 ├── versions.json    # Maps plugin versions to minimum Obsidian versions
@@ -25,10 +25,10 @@ inline-math/
 
 ## Tests
 
-The test suite (133 tests: `engine.test.js`, `tables.test.js`, `words.test.js`) currently lives in the vault copy at `<vault>/.obsidian/plugins/inline-math/test/`, not in this repo. It uses Node's built-in runner (Node 18+) and needs no install step:
+The test suite (133 tests: `engine.test.js`, `tables.test.js`, `words.test.js`) currently lives in the vault copy at `<vault>/.obsidian/plugins/math-inline/test/`, not in this repo. It uses Node's built-in runner (Node 18+) and needs no install step:
 
 ```bash
-cd <vault>/.obsidian/plugins/inline-math
+cd <vault>/.obsidian/plugins/math-inline
 node --test test/engine.test.js test/tables.test.js test/words.test.js
 ```
 
@@ -36,7 +36,7 @@ Copy the `test/` folder here before the next release if you want it under versio
 
 ## Testing on your vault
 
-1. Symlink or copy the folder into `<vault>/.obsidian/plugins/inline-math/`.
+1. Symlink or copy the folder into `<vault>/.obsidian/plugins/math-inline/`.
 2. Reload Obsidian, or disable and re-enable the plugin.
 3. Test with `2+2=`, `12*(3+4)=`, `five plus five equals`, and `5 plus 5=`.
 
@@ -50,4 +50,4 @@ Copy the `test/` folder here before the next release if you want it under versio
 
 ## Naming
 
-The display name and plugin ID are both **Inline Math** / `inline-math`. The ID must match the install folder name, so keep them in sync.
+The display name and plugin ID are both **Math Inline** / `math-inline`. The ID must match the install folder name, so keep them in sync.

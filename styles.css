@@ -1,17 +1,17 @@
 /* Inline Math — themes can override these variables. */
-.inline-math-ghost {
-  color: var(--inline-math-ghost-color, var(--text-faint));
-  font-style: var(--inline-math-ghost-font-style, italic);
+.math-inline-ghost {
+  color: var(--math-inline-ghost-color, var(--text-faint));
+  font-style: var(--math-inline-ghost-font-style, italic);
   pointer-events: none;
   user-select: none;
 }
 
-.is-mobile .inline-math-ghost {
+.is-mobile .math-inline-ghost {
   pointer-events: auto;
   cursor: pointer;
 }
 
-.inline-math-preview {
+.math-inline-preview {
   font-family: var(--font-text);
   color: var(--text-normal);
 }

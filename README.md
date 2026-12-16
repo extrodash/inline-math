@@ -28,15 +28,15 @@ See [docs/syntax.md](docs/syntax.md) for the full list of supported and unsuppor
 ### Manual
 
 1. Download `main.js` and `manifest.json` from the latest release, or copy them from this repo.
-2. Create the folder `<your vault>/.obsidian/plugins/inline-math/`.
+2. Create the folder `<your vault>/.obsidian/plugins/math-inline/`.
 3. Put both files in that folder.
 4. In Obsidian, open **Settings → Community plugins**, turn off Restricted mode if needed, then enable **Inline Math**.
 
 ### From source
 
 ```bash
-git clone https://github.com/<your-user>/inline-math.git
-cp inline-math/main.js inline-math/manifest.json "<your vault>/.obsidian/plugins/inline-math/"
+git clone https://github.com/<your-user>/math-inline.git
+cp math-inline/main.js math-inline/manifest.json "<your vault>/.obsidian/plugins/math-inline/"
 ```
 
 Then enable the plugin as above.
