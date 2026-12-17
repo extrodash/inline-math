@@ -1081,3 +1081,5 @@ if (!obs) {
   InlineMathPlugin.tables = tables;
   module.exports = InlineMathPlugin;
 }
+
+/* nosourcemap */
