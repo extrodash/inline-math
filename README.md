@@ -1,4 +1,4 @@
-# Inline Math
+# Math Inline
 
 An Obsidian plugin that shows a faded answer after the `=` (or the word `equals`) in a simple math expression. Press **Tab** to insert it. You can write math in digits, in words, or in both.
 
