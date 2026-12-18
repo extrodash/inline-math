@@ -1,4 +1,4 @@
-/* Inline Math — themes can override these variables. */
+/* Math Inline — themes can override these variables. */
 .math-inline-ghost {
   color: var(--math-inline-ghost-color, var(--text-faint));
   font-style: var(--math-inline-ghost-font-style, italic);

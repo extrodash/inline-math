@@ -1,5 +1,5 @@
 "use strict";
-// Inline Math 0.2.0 — quick math inside Obsidian. Plain JS, no eval, no AI.
+// Math Inline 0.2.3 — quick math inside Obsidian. Plain JS, no eval, no AI.
 // The engine (top half) has no Obsidian imports so it can be tested in Node.
 
 // =====================================================================
@@ -61,8 +61,13 @@ const CURRENCY = new Set(["$", "€", "£", "¥", "₹", "₩"]);
 const SCALE = { k: 1e3, K: 1e3, thousand: 1e3, million: 1e6, mil: 1e6, billion: 1e9, bn: 1e9, trillion: 1e12 };
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const MONTHS_FULL = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-const FUNCS1 = { sqrt: Math.sqrt, abs: Math.abs, round: Math.round, floor: Math.floor, ceil: Math.ceil };
+const FUNCS1 = { sqrt: Math.sqrt, cbrt: Math.cbrt, abs: Math.abs, round: Math.round, floor: Math.floor, ceil: Math.ceil };
 const FUNCSN = { min: 1, max: 1, avg: 1, average: 1, mean: 1, sum: 1 };
+// Operator words. Phrases are listed longest first so "divide by" is not read as "divide" then "by".
+const ADD_WORDS = ["plus", "add"];
+const SUB_WORDS = ["minus", "subtract"];
+const MUL_WORDS = [["multiplied", "by"], ["multiply", "by"], ["multiply"], ["times"]];
+const DIV_WORDS = [["divided", "by"], ["divide", "by"], ["divide"], ["over"]];
 const OPS = { "+": "+", "-": "-", "−": "-", "*": "*", "×": "*", "·": "*", "/": "/", "÷": "/", "^": "^", "%": "%", "(": "(", ")": ")", ",": ",", "!": "!" };
 
 // Number words: "five" is 5, "twenty-five" is 25, "two hundred" is 200. Keys are lowercase.
@@ -75,21 +80,50 @@ const NUM_SCALE_W = new Map(Object.entries({ hundred: 100, thousand: 1e3, millio
 const isNumberWord = (w) => NUM_WORD.has(w) || NUM_SCALE_W.has(w);
 
 // Reads a run of number words starting at src[start], e.g. "one hundred twenty-three" (3 words).
+// British "and" is allowed only after hundred/thousand/million/billion and before a part below 100
+// ("two hundred and five"). It is skipped, so `words` holds only real number words.
 function scanNumberWords(src, start) {
   const words = [];
-  let p = start;
+  let p = start, afterAnd = false;
   for (;;) {
     const m = src.slice(p).match(/^[A-Za-z]+/);
     if (!m || !isNumberWord(m[0].toLowerCase())) break;
+    if (afterAnd && NUM_SCALE_W.has(m[0].toLowerCase())) break; // "one thousand and five hundred": not below 100
     words.push(m[0].toLowerCase());
     p += m[0].length;
     const sep = src.slice(p).match(/^(?:\s+|-)(?=[A-Za-z])/);
     if (!sep) break;
     const next = src.slice(p + sep[0].length).match(/^[A-Za-z]+/);
-    if (!next || !isNumberWord(next[0].toLowerCase())) break;
+    if (!next) break;
+    const nw = next[0].toLowerCase();
+    if (nw === "and" && sep[0] !== "-" && !afterAnd && NUM_SCALE_W.has(words[words.length - 1])) {
+      const after = src.slice(p + sep[0].length + 3).match(/^\s+([A-Za-z]+)/);
+      const v = after ? NUM_WORD.get(after[1].toLowerCase()) : undefined;
+      if (v === undefined || v < 1) break;
+      p += sep[0].length + 3 + after[0].length - after[1].length;
+      afterAnd = true;
+      continue;
+    }
+    if (!isNumberWord(nw)) break;
     p += sep[0].length;
   }
   return { words, len: p - start };
+}
+
+const DIGIT_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+// Reads " point five six" at src[p]: "point" followed by one or more digit words (zero to nine).
+function scanPointDigits(src, p) {
+  const m = src.slice(p).match(/^\s+point\b/i);
+  if (!m) return null;
+  let q = p + m[0].length, digits = "";
+  for (;;) {
+    const d = src.slice(q).match(/^\s+([A-Za-z]+)(?![A-Za-z-])/);
+    if (!d) break;
+    const k = DIGIT_WORDS.indexOf(d[1].toLowerCase());
+    if (k < 0) break;
+    digits += k; q += d[0].length;
+  }
+  return digits ? { digits, len: q - p } : null;
 }
 
 // Value of a number-word run, or null when the order is not valid English ("five six", "twenty hundred").
@@ -142,6 +176,12 @@ function tokenize(src) {
       const ph = scanNumberWords(src, i);
       let v = wordsToNumber(ph.words), len = ph.len;
       if (v === null) { v = NUM_WORD.get(ph.words[0]); len = ph.words[0].length; }
+      // "three point five" is 3.5. Only digit words count after "point".
+      const pt = scanPointDigits(src, i + len);
+      if (pt) {
+        toks.push({ t: "num", v: parseFloat(v + "." + pt.digits), grouped: false, decimals: true, words: true, sp });
+        i += len + pt.len; continue;
+      }
       toks.push({ t: "num", v, grouped: false, decimals: false, words: true, sp });
       i += len; continue;
     }
@@ -245,6 +285,7 @@ function parse(toks, opts) {
   const isW = (w, k = 0) => { const t = toks[i + k]; return !!t && t.t === "word" && t.lw === w; };
   const isO = (o, k = 0) => { const t = toks[i + k]; return !!t && t.t === "op" && t.o === o; };
   const eatW = (...ws) => { for (let k = 0; k < ws.length; k++) if (!isW(ws[k], k)) return false; i += ws.length; return true; };
+  const eatAny = (list) => list.some((ws) => eatW(...ws));
   const today = () => { const d = new Date(opts.now || Date.now()); d.setHours(0, 0, 0, 0); return d; };
 
   function unitAt(k = 0) {
@@ -286,8 +327,8 @@ function parse(toks, opts) {
     let v = term();
     for (;;) {
       let sign = 0;
-      if (isO("+") || isW("plus")) sign = 1;
-      else if (isO("-") || isW("minus")) sign = -1;
+      if (isO("+") || ADD_WORDS.some((w) => isW(w))) sign = 1;
+      else if (isO("-") || SUB_WORDS.some((w) => isW(w))) sign = -1;
       else break;
       i++; ops++;
       v = addSub(v, term(), sign);
@@ -298,10 +339,10 @@ function parse(toks, opts) {
   function term() {
     let v = unary();
     for (;;) {
-      if (isO("*") || isW("times") || (isW("x") && peek(1) && peek(1).t !== "word")) { i++; ops++; v = mulDiv(v, unary(), false); continue; }
-      if (eatW("multiplied", "by")) { ops++; v = mulDiv(v, unary(), false); continue; }
-      if (isO("/") || isW("over")) { i++; ops++; v = mulDiv(v, unary(), true); continue; }
-      if (eatW("divided", "by")) { ops++; v = mulDiv(v, unary(), true); continue; }
+      if (isO("*") || (isW("x") && peek(1) && peek(1).t !== "word")) { i++; ops++; v = mulDiv(v, unary(), false); continue; }
+      if (eatAny(MUL_WORDS)) { ops++; v = mulDiv(v, unary(), false); continue; }
+      if (isO("/")) { i++; ops++; v = mulDiv(v, unary(), true); continue; }
+      if (eatAny(DIV_WORDS)) { ops++; v = mulDiv(v, unary(), true); continue; }
       if (v.pct && (isW("of") || isW("off") || isW("on"))) {
         const w = peek().lw; i++; ops++;
         const b = unary();
@@ -320,7 +361,7 @@ function parse(toks, opts) {
   }
 
   function unary() {
-    if (isO("-")) { i++; const v = unary(); if (v.date) fail(); return { ...v, v: v.unit && v.unit.to ? toBase(-fromBase(v.v, v.unit), v.unit) : -v.v }; }
+    if (isO("-") || isW("negative") || isW("minus")) { i++; const v = unary(); if (v.date) fail(); return { ...v, v: v.unit && v.unit.to ? toBase(-fromBase(v.v, v.unit), v.unit) : -v.v }; }
     if (isO("+")) { i++; return unary(); }
     return power();
   }
@@ -390,6 +431,7 @@ function parse(toks, opts) {
       const days = Math.round((since ? today() - d.date : d.date - today()) / 86400000);
       return { v: days * 86400, unit: w === "days" ? DAY : WEEK, cur: null };
     }
+    if (eatW("cube", "root", "of")) { ops++; const v = unary(); if (!isPlain(v)) fail(); return num(Math.cbrt(v.v)); }
     if (eatW("square", "root", "of")) { ops++; const v = power(); if (!isPlain(v) || v.v < 0) fail(); return num(Math.sqrt(v.v)); }
     if (FUNCS1[w]) {
       i++; ops++;
@@ -526,9 +568,16 @@ function numberToWords(n) { // integers below one trillion
   if (x) parts.push(below1000Words(x));
   return (n < 0 ? "negative " : "") + parts.join(" ");
 }
+// Decimals with up to this many fraction digits are spelled out ("two point five"); longer ones stay in digits.
+const SPELL_MAX_FRACTION = 3;
 function spell(s, o) {
-  if (!o.words || s == null || !/^-?\d{1,12}$/.test(s)) return s; // decimals and huge values stay in digits
-  return numberToWords(Number(s));
+  if (!o.words || s == null) return s;
+  const m = s.match(/^(-?)(\d{1,12})(?:\.(\d+))?$/);
+  if (!m) return s; // huge values stay in digits
+  const [, neg, int, frac] = m;
+  if (!frac) return numberToWords(Number(s));
+  if (frac.length > SPELL_MAX_FRACTION) return s;
+  return (neg ? "negative " : "") + numberToWords(Number(int)) + " point " + [...frac].map((d) => ONES_W[+d]).join(" ");
 }
 
 function formatValue(val, o = {}) {
@@ -553,6 +602,29 @@ function formatValue(val, o = {}) {
 // =====================================================================
 // Public engine API
 // =====================================================================
+// Splits the text before the cursor into [_, expression, trailing space] when it ends in a trigger:
+// "=", "equals"/"equal", or "is" when isTrigger is on. Null otherwise.
+function matchTrigger(before, isTrigger = true) {
+  const re = isTrigger ? /^(.*?)(?:=|\b(?:equals?|is)\b)(\s*)$/i : /^(.*?)(?:=|\bequals?\b)(\s*)$/i;
+  const m = before.match(re);
+  return !m || /[=<>!]$/.test(m[1]) ? null : m;
+}
+
+// Words that show an expression continues to the left: operator words and number words.
+const CUT_WORDS = new Set([
+  ...ADD_WORDS, ...SUB_WORDS, ...MUL_WORDS.map((ws) => ws[0]), ...DIV_WORDS.map((ws) => ws[0]),
+  ...NUM_SCALE_W.keys(), "point", "and", "negative",
+]);
+// True when the token before a parsed suffix shows the suffix was cut out of a longer expression.
+// Prose words are fine ("Total spent: 5+5"). A symbol operator counts only when attached to the
+// suffix, so a label dash ("Budget - 5+5") is still allowed.
+function cutsExpression(prev, first) {
+  if (prev.t === "num") return true;
+  if (prev.t === "word") return CUT_WORDS.has(prev.lw);
+  if (prev.t === "op") return ["+", "-", "*", "/", "^"].includes(prev.o) && !first.sp;
+  return false;
+}
+
 // Evaluate the text before "=". Takes the longest trailing run of tokens that
 // parses completely and contains a real operation. Silence (null) beats a wrong answer.
 function evaluateBefore(text, o = {}) {
@@ -570,6 +642,7 @@ function evaluateBefore(text, o = {}) {
     if (before.length && inSlice.some((c) => !before.includes(c))) continue;
     let res;
     try { res = parse(all.slice(k), o); } catch (e) { continue; }
+    if (k > 0 && cutsExpression(all[k - 1], t0)) return null; // "two hundred and five plus one" must not become "five plus one"
     if (!res.ops) return null; // longest parse is a bare value
     const slice = all.slice(k);
     // Words in, words out: spelled only when every number in the expression was written as a word.
@@ -597,12 +670,13 @@ function parseCell(text) {
   return { value: res.v, grouped: toks.some((t) => t.grouped), decimals: toks.some((t) => t.decimals) };
 }
 
-const SUMMARY_OPS = ["Sum", "Average", "Min", "Max", "Count", "Product"];
+const SUMMARY_OPS = ["Sum", "Average", "Min", "Max", "Count", "Product", "Median", "Range", "Std dev"];
 
 function summarize(op, cells, o = {}) {
   if (!cells.length) return null;
   const grouped = cells.some((c) => c.grouped);
-  const hadDecimals = cells.some((c) => c.decimals) || op === "Average";
+  const hadDecimals = cells.some((c) => c.decimals) || ["Average", "Median", "Range", "Std dev"].includes(op);
+  const isTemp = (v) => v.unit && v.unit.dim === "temp";
   const allPct = cells.every((c) => c.value.pct);
   const vals = cells.map((c) => ({ ...c.value, pct: false }));
   try {
@@ -626,6 +700,33 @@ function summarize(op, cells, o = {}) {
     } else if (op === "Product") {
       r = vals[0];
       for (const v of vals.slice(1)) r = mulDiv(r, v, false);
+    } else if (op === "Range") {
+      // A range is a difference, not a temperature, so temperature columns are skipped like Sum.
+      if (vals.some(isTemp)) return null;
+      let min = vals[0], max = vals[0];
+      for (const v of vals.slice(1)) {
+        addSub(min, v, -1); // same kind?
+        if (v.v < min.v) min = v;
+        if (v.v > max.v) max = v;
+      }
+      r = addSub(max, min, -1);
+    } else if (op === "Median") {
+      // Values are in base units, so mixed ft/in columns sort correctly.
+      const temp = vals.some(isTemp);
+      if (temp && !vals.every(isTemp)) return null;
+      if (!temp) for (const v of vals.slice(1)) addSub(vals[0], v, -1); // same kind?
+      const s = [...vals].sort((a, b) => a.v - b.v);
+      const mid = Math.floor(s.length / 2);
+      if (s.length % 2) r = s[mid];
+      else if (temp) r = { ...s[mid - 1], v: (s[mid - 1].v + s[mid].v) / 2 };
+      else r = mulDiv(addSub(s[mid - 1], s[mid], 1), num(2), true);
+    } else if (op === "Std dev") {
+      // Sample standard deviation (n−1). One cell has no sample deviation.
+      if (vals.length < 2 || vals.some(isTemp)) return null;
+      for (const v of vals.slice(1)) addSub(vals[0], v, -1); // same kind?
+      const mean = vals.reduce((a, b) => a + b.v, 0) / vals.length;
+      const ss = vals.reduce((a, b) => a + (b.v - mean) ** 2, 0);
+      r = { ...vals[0], v: Math.sqrt(ss / (vals.length - 1)) };
     } else return null;
     return formatValue({ ...r, pct: allPct && op !== "Product" }, { ...o, grouped, hadDecimals, keepPct: true });
   } catch (e) {
@@ -633,7 +734,7 @@ function summarize(op, cells, o = {}) {
   }
 }
 
-const engine = { tokenize, evaluateBefore, parseCell, summarize, formatValue, SUMMARY_OPS };
+const engine = { tokenize, matchTrigger, evaluateBefore, parseCell, summarize, formatValue, SUMMARY_OPS };
 
 // =====================================================================
 // Markdown table helpers (pure; work on a getLine(n) function)
@@ -685,6 +786,12 @@ function findTable(getLine, lineCount, line) {
   };
 }
 
+// True when the line sits in a table that has at least one summary row.
+function tableHasSummary(getLine, lineCount, line) {
+  const t = findTable(getLine, lineCount, line);
+  return !!(t && t.summaries.length);
+}
+
 function columnCells(getLine, table, c) {
   const cells = [];
   for (const l of table.body) {
@@ -732,7 +839,7 @@ function previewSummary(getLine, table, op, o) {
   return parts.join(" · ") || "No numeric columns";
 }
 
-const tables = { findTable, buildSummaryRow, previewSummary, splitRow };
+const tables = { findTable, tableHasSummary, buildSummaryRow, previewSummary, splitRow };
 
 // =====================================================================
 // Obsidian plugin
@@ -756,6 +863,7 @@ if (!obs) {
     maxDecimals: 6,
     dateFormat: "YYYY-MM-DD",
     autoUpdateSummaries: true,
+    isTrigger: true,
   };
 
   const selfEdit = Annotation.define();
@@ -774,9 +882,9 @@ if (!obs) {
     const before = line.text.slice(0, sel.head - line.from);
     const after = line.text.slice(sel.head - line.from);
     if (!/^\s*(\|.*)?$/.test(after)) return null;
-    // Trigger: a trailing "=" or the word "equals".
-    const m = before.match(/^(.*?)(?:=|\bequals)(\s*)$/i);
-    if (!m || /[=<>!]$/.test(m[1])) return null;
+    // Trigger: a trailing "=", the word "equals"/"equal", or "is" (when enabled).
+    const m = matchTrigger(before, plugin.settings.isTrigger);
+    if (!m) return null;
     if (inCode(state, sel.head)) return null;
     const s = plugin.settings;
     const res = evaluateBefore(m[1].split("|").pop(), {
@@ -857,7 +965,10 @@ if (!obs) {
       el.addClass("mod-complex");
       const content = el.createDiv("suggestion-content");
       content.createDiv({ cls: "suggestion-title", text: item.label });
-      if (item.op) content.createDiv({ cls: "suggestion-note", text: previewSummary(this.getLine, this.table, item.op, this.plugin.fmtOpts()) });
+      if (item.op) {
+        const preview = previewSummary(this.getLine, this.table, item.op, this.plugin.fmtOpts());
+        content.createDiv({ cls: "suggestion-note", text: item.op === "Std dev" ? `Sample (n−1) · ${preview}` : preview });
+      }
       if (item.op && this.table.summaries.some((s) => s.op === item.op)) {
         const aux = el.createDiv("suggestion-aux");
         setIcon(aux.createSpan({ cls: "suggestion-flair", attr: { "aria-label": "Current" } }), "check");
@@ -880,7 +991,7 @@ if (!obs) {
     }
   }
 
-  class InlineMathSettingTab extends PluginSettingTab {
+  class MathInlineSettingTab extends PluginSettingTab {
     constructor(app, plugin) { super(app, plugin); this.plugin = plugin; }
     display() {
       const { containerEl } = this;
@@ -910,11 +1021,15 @@ if (!obs) {
       new Setting(containerEl).setName("Behavior").setHeading();
       new Setting(containerEl)
         .setName("Accept key")
-        .setDesc("Key that turns the ghost into text. For any other key, bind “Inline Math: Insert result” in Settings → Hotkeys.")
+        .setDesc("Key that turns the ghost into text. For any other key, bind “Math Inline: Insert result” in Settings → Hotkeys.")
         .addDropdown((d) => d
           .addOptions({ Tab: "Tab", ArrowRight: "→", Enter: "Enter", None: "None" })
           .setValue(s.acceptKey)
           .onChange(async (v) => { s.acceptKey = v; await save(); }));
+      new Setting(containerEl)
+        .setName("Treat `is` as equals")
+        .setDesc("Show the answer after a trailing “is”, as in “2+2 is”.")
+        .addToggle((t) => t.setValue(s.isTrigger).onChange(async (v) => { s.isTrigger = v; await save(); }));
       new Setting(containerEl)
         .setName("Max decimal places")
         .setDesc("Currency always uses 2.")
@@ -934,7 +1049,7 @@ if (!obs) {
     }
   }
 
-  class InlineMathPlugin extends Plugin {
+  class MathInlinePlugin extends Plugin {
     async onload() {
       this.settings = Object.assign({}, DEFAULTS, await this.loadData());
       this.applyStyle();
@@ -957,7 +1072,14 @@ if (!obs) {
             this.pending = this.pending.map((p) => u.changes.mapPos(p));
             const fromUser = !u.transactions.some((t) => t.annotation(selfEdit));
             if (fromUser && plugin.settings.autoUpdateSummaries) {
-              u.changes.iterChangedRanges((fa, ta, fb, tb) => this.pending.push(fb, tb));
+              // Only queue edits that land in a table with a summary row, so ordinary typing never touches the status bar.
+              const doc = u.state.doc;
+              const getLine = (n) => doc.line(n + 1).text;
+              u.changes.iterChangedRanges((fa, ta, fb, tb) => {
+                for (const p of [fb, tb]) {
+                  if (tableHasSummary(getLine, doc.lines, doc.lineAt(p).number - 1)) this.pending.push(p);
+                }
+              });
             }
           }
           if (this.pending.length && (u.docChanged || u.selectionSet || u.focusChanged)) this.schedule();
@@ -967,7 +1089,6 @@ if (!obs) {
         // Runs after the current update finishes, so it never writes inside the update that caused it.
         schedule() {
           clearTimeout(this.timer);
-          plugin.setStatus("Summary pending…");
           this.timer = setTimeout(() => this.flush(), 0);
         }
         forceSoon() { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(true), 0); }
@@ -1022,7 +1143,7 @@ if (!obs) {
           .onClick(() => new SummaryModal(this, editor).open()));
       }));
 
-      this.addSettingTab(new InlineMathSettingTab(this.app, this));
+      this.addSettingTab(new MathInlineSettingTab(this.app, this));
     }
 
     onunload() {
@@ -1077,9 +1198,10 @@ if (!obs) {
     }
   }
 
-  InlineMathPlugin.engine = engine;
-  InlineMathPlugin.tables = tables;
-  module.exports = InlineMathPlugin;
+  MathInlinePlugin.engine = engine;
+  MathInlinePlugin.tables = tables;
+  module.exports = MathInlinePlugin;
 }
 
+/* nosourcemap */
 /* nosourcemap */

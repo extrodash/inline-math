@@ -284,7 +284,7 @@ test("summarize percentages stay percentages", () => {
 
 test("summarize rejects empty input and unsupported op", () => {
   assert.equal(engine.summarize("Sum", []), null);
-  assert.equal(engine.summarize("Median", cells("1", "2")), null);
+  assert.equal(engine.summarize("Mode", cells("1", "2")), null);
 });
 
 test("temperature: Average works, Sum does not", () => {
@@ -292,8 +292,8 @@ test("temperature: Average works, Sum does not", () => {
   assert.equal(engine.summarize("Sum", cells("10 °C", "20 °C")), null);
 });
 
-test("SUMMARY_OPS lists the six documented operations", () => {
-  assert.deepEqual(engine.SUMMARY_OPS, ["Sum", "Average", "Min", "Max", "Count", "Product"]);
+test("SUMMARY_OPS lists the nine documented operations", () => {
+  assert.deepEqual(engine.SUMMARY_OPS, ["Sum", "Average", "Min", "Max", "Count", "Product", "Median", "Range", "Std dev"]);
 });
 
 // ---------------------------------------------------------------------

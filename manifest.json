@@ -1,7 +1,7 @@
 {
   "id": "math-inline",
   "name": "Math Inline",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "minAppVersion": "1.5.0",
   "description": "Type math the way you think, end with '=', and accept the ghost answer. Summarize Markdown tables.",
   "author": "Jeremiah",

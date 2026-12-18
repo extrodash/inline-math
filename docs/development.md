@@ -20,12 +20,12 @@ math-inline/
 * A `ViewPlugin` finds `<expression>=` or `<expression> equals` before the cursor on the current line and draws a `Decoration.widget` after the trigger.
 * The accept key (default `Tab`, set in settings) is bound with `Prec.highest`. It inserts the ghost text when one is present.
 * `evaluateBefore()` is a recursive-descent parser over a token list. It returns `null` for invalid input or non-finite results.
-* Number words are converted to values during tokenizing. The output is spelled out only when every number in the input was typed as a word and the result is a whole number.
+* Number words are converted to values during tokenizing. The output is spelled out only when every number in the input was typed as a word. Whole results and decimals with up to 3 digits are spelled (`two point five`); longer decimals stay in digits (`SPELL_MAX_FRACTION` in `main.js`).
 * Table summaries are computed by `summarize()`. Summary rows are written without entering the undo history.
 
 ## Tests
 
-The test suite (133 tests: `engine.test.js`, `tables.test.js`, `words.test.js`) currently lives in the vault copy at `<vault>/.obsidian/plugins/math-inline/test/`, not in this repo. It uses Node's built-in runner (Node 18+) and needs no install step:
+The test suite (146 tests: `engine.test.js`, `tables.test.js`, `words.test.js`) currently lives in the vault copy at `<vault>/.obsidian/plugins/math-inline/test/`, not in this repo. It uses Node's built-in runner (Node 18+) and needs no install step:
 
 ```bash
 cd <vault>/.obsidian/plugins/math-inline

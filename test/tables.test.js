@@ -176,3 +176,45 @@ test("buildSummaryRow updates each summary against its own operation", () => {
   assert.equal(tables.buildSummaryRow(L.get, tb, "Sum", {}), "| **Sum** | 6 | 4 |");
   assert.equal(tables.buildSummaryRow(L.get, tb, "Max", {}), "| **Max** | 4 | 3 |");
 });
+
+const { engine } = require("../main.js");
+const sum = (op, ...raw) => engine.summarize(op, raw.map((r) => engine.parseCell(r)));
+
+test("Median: odd, even, single cell", () => {
+  assert.equal(sum("Median", "1", "3", "2"), "2");
+  assert.equal(sum("Median", "1", "2"), "1.5");
+  assert.equal(sum("Median", "5"), "5");
+  assert.equal(sum("Median", "1 ft", "6 in", "2 ft"), "1 ft");
+});
+
+test("Range on currency and mixed units", () => {
+  assert.equal(sum("Range", "$5", "$12.50", "$3"), "$9.50");
+  assert.equal(sum("Range", "1 ft", "6 in"), "0.5 ft");
+  assert.equal(sum("Range", "5"), "0");
+});
+
+test("Std dev is the sample form", () => {
+  assert.equal(sum("Std dev", "2", "4", "4", "4", "5", "5", "7", "9"), "2.13809");
+  assert.equal(sum("Std dev", "5"), null);
+});
+
+test("temperature columns skip Range and Std dev", () => {
+  assert.equal(sum("Range", "10°C", "20°C"), null);
+  assert.equal(sum("Std dev", "10°C", "20°C"), null);
+});
+
+test("Std dev summary row label", () => {
+  const rows = ["| a | b |", "|---|---|", "| x | 1 |", "| y | 3 |", "| **Std dev:** 1.414214 | |"];
+  const L = lines(...rows);
+  const tb = tables.findTable(L.get, L.count, 2);
+  assert.deepEqual(tb.summaries, [{ line: 4, op: "Std dev" }]);
+});
+
+test("tableHasSummary", () => {
+  const rows = ["| a | b |", "|---|---|", "| x | 1 |", "| **Sum:** 1 | |", "", "text"];
+  const L = lines(...rows);
+  assert.equal(tables.tableHasSummary(L.get, L.count, 2), true);
+  assert.equal(tables.tableHasSummary(L.get, L.count, 5), false);
+  const P = lines(...BASIC);
+  assert.equal(tables.tableHasSummary(P.get, P.count, 2), false);
+});

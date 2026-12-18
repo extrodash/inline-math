@@ -26,8 +26,11 @@ test("digits in, digits out", () => {
   assert.equal(ev("five + 5"), "10"); // mixed: every number must be a word to spell the result
 });
 
-test("results that are not whole numbers stay in digits", () => {
-  assert.equal(ev("five divided by two"), "2.5");
+test("short decimals are spelled, long ones stay in digits", () => {
+  assert.equal(ev("five divided by two"), "two point five");
+  assert.equal(ev("one divided by three"), "0.333333");
+  assert.equal(ev("negative one divided by two"), "negative zero point five");
+  assert.equal(ev("5 divided by 2"), "2.5");
 });
 
 test("units keep their symbol and the number is spelled out", () => {
@@ -64,4 +67,71 @@ test("formatValue spells whole numbers only when asked", () => {
 
 test("table cells accept number words", () => {
   assert.equal(engine.parseCell("five").value.v, 5);
+});
+
+test("operator synonyms", () => {
+  assert.equal(ev("ten add three"), "thirteen");
+  assert.equal(ev("10 add 3"), "13");
+  assert.equal(ev("ten subtract three"), "seven");
+  assert.equal(ev("10 subtract 3"), "7");
+  assert.equal(ev("ten multiply two"), "twenty");
+  assert.equal(ev("10 multiply 2"), "20");
+  assert.equal(ev("ten multiply by two"), "twenty");
+  assert.equal(ev("10 multiply by 2"), "20");
+  assert.equal(ev("ten multiplied by two"), "twenty");
+  assert.equal(ev("10 multiplied by 2"), "20");
+  assert.equal(ev("ten divide two"), "five");
+  assert.equal(ev("10 divide 2"), "5");
+  assert.equal(ev("ten divide by two"), "five");
+  assert.equal(ev("10 divide by 2"), "5");
+  assert.equal(ev("ten over two"), "five");
+  assert.equal(ev("10 over 2"), "5");
+});
+
+test("triggers: =, equals, equal, is", () => {
+  const ex = (s, on) => { const m = engine.matchTrigger(s, on); return m && m[1]; };
+  assert.equal(ex("2+2="), "2+2");
+  assert.equal(ex("2+2 equals"), "2+2 ");
+  assert.equal(ex("2+2 equal"), "2+2 ");
+  assert.equal(ex("2+2 is"), "2+2 ");
+  assert.equal(ev(ex("2+2 is")), "4");
+  assert.equal(ev(ex("this is")), null); // prose stays silent
+  assert.equal(ex("2+2 is", false), null); // toggle off
+  assert.equal(ex("x >="), null);
+  assert.equal(ex("this island"), null);
+});
+
+test("negative number words", () => {
+  assert.equal(ev("negative five plus ten"), "five");
+  assert.equal(ev("minus five plus ten"), "five");
+  assert.equal(ev("ten plus negative five"), "five");
+  assert.equal(ev("ten minus five"), "five");
+});
+
+test("decimals with point", () => {
+  assert.equal(ev("three point five times two"), "seven");
+  assert.equal(ev("three point twenty plus one"), null);
+  assert.equal(ev("three point plus one"), null);
+});
+
+test("and inside numbers", () => {
+  assert.equal(ev("two hundred and five plus one"), "two hundred six");
+  assert.equal(ev("one thousand and five plus one"), "one thousand six");
+  assert.equal(ev("five and ten plus one"), null);
+  assert.equal(ev("two plus two and three"), null);
+});
+
+test("unknown words do not shorten the expression", () => {
+  assert.equal(ev("twelve dozen plus one"), null);
+  assert.equal(ev("Total: 5+5"), "10");
+  assert.equal(ev("Budget - 5+5"), "10");
+  assert.equal(ev("Total spent: 5+5"), "10");
+  assert.equal(ev("I owe about ten plus five"), "fifteen");
+});
+
+test("cube root", () => {
+  assert.equal(ev("cube root of 27"), "3");
+  assert.equal(ev("cube root of -8"), "-2");
+  assert.equal(ev("cube root of twenty-seven"), "three");
+  assert.equal(ev("cbrt(27)"), "3");
 });
